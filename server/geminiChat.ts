@@ -1,14 +1,21 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 export const FREE_MODEL_CHAIN = [
-  "gemini-4-hydrogen",
   "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
 ] as const;
 
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_LENGTH = 4000;
+const PRIMARY_TIMEOUT_MS = 8_000;
+const FALLBACK_TIMEOUT_MS = 12_000;
+const QUOTA_COOLDOWN_MS = 60_000;
+const NOT_FOUND_COOLDOWN_MS = 10 * 60_000;
+
+// Skip recently rate-limited or unavailable models briefly to avoid repeated delays
+const modelCooldownUntil = new Map<string, number>();
 
 export interface IncomingMessage {
   role: "user" | "model";
@@ -111,17 +118,16 @@ interface ClassifiedError {
   status: number;
   code: string;
   shouldFallback: boolean;
+  cooldownMs: number;
   message: string;
 }
 
-function classifyGeminiError(
-  err: unknown,
-  attemptedModels: string[],
-): ClassifiedError {
+function classifySingleError(err: unknown, attemptedModels: string[]): ClassifiedError {
   const statusFromErr =
     typeof (err as { status?: unknown })?.status === "number"
       ? (err as { status: number }).status
       : undefined;
+  const errName = err instanceof Error ? err.name : "";
   const rawMessage =
     err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const upper = rawMessage.toUpperCase();
@@ -138,6 +144,7 @@ function classifyGeminiError(
       status: 403,
       code: "INVALID_KEY",
       shouldFallback: false,
+      cooldownMs: 0,
       message:
         "The server's GEMINI_API_KEY was rejected by Google's Gemini API. Verify the key configured in your server environment (or Vercel Environment Variables) and redeploy/restart. Offline tools continue to work normally.",
     };
@@ -153,7 +160,18 @@ function classifyGeminiError(
       status: 429,
       code: "QUOTA_UNAVAILABLE",
       shouldFallback: true,
+      cooldownMs: QUOTA_COOLDOWN_MS,
       message: `Gemini Free Tier quota is currently unavailable across all fallback models tried (${triedList}). BRO AI will not switch to paid usage automatically. Please wait a moment and try again—your offline tools (Learning, XOX, and Code Lab) remain fully usable.`,
+    };
+  }
+
+  if (errName === "AbortError" || upper.includes("ABORT")) {
+    return {
+      status: 504,
+      code: "TIMEOUT",
+      shouldFallback: true,
+      cooldownMs: QUOTA_COOLDOWN_MS,
+      message: `Gemini took too long to respond across the free-tier models tried (${triedList}). Try again or ask a shorter question—offline tools remain available.`,
     };
   }
 
@@ -162,6 +180,7 @@ function classifyGeminiError(
       status: 404,
       code: "MODEL_UNAVAILABLE",
       shouldFallback: true,
+      cooldownMs: NOT_FOUND_COOLDOWN_MS,
       message: `None of the free-tier models in the fallback chain (${triedList}) were available for this API key. Offline tools continue to work.`,
     };
   }
@@ -170,8 +189,70 @@ function classifyGeminiError(
     status: 502,
     code: "UPSTREAM_ERROR",
     shouldFallback: true,
-    message: `Could not get a response from any free-tier Gemini model (${triedList}). Check your internet connection or try again shortly. Offline tools (Learning, XOX, and Code Lab) still work.`,
+    cooldownMs: 0,
+    message: `Could not get a response right now from the free-tier Gemini models tried (${triedList}). Check your internet connection or try again shortly. Offline tools (Learning, XOX, and Code Lab) still work.`,
   };
+}
+
+function summarizeFailures(
+  errors: ClassifiedError[],
+  attempted: string[],
+): ClassifiedError {
+  const quotaErr = errors.find((e) => e.code === "QUOTA_UNAVAILABLE");
+  if (quotaErr) {
+    return classifySingleError(new Error("RESOURCE_EXHAUSTED"), attempted);
+  }
+  const timeoutErr = errors.find((e) => e.code === "TIMEOUT");
+  if (timeoutErr) {
+    const abortErr = new Error("Aborted");
+    abortErr.name = "AbortError";
+    return classifySingleError(abortErr, attempted);
+  }
+  const upstreamErr = errors.find((e) => e.code === "UPSTREAM_ERROR");
+  if (upstreamErr) {
+    return classifySingleError(new Error("Upstream failure"), attempted);
+  }
+  return (
+    errors[errors.length - 1] ??
+    classifySingleError(new Error("Upstream failure"), attempted)
+  );
+}
+
+async function generateWithTimeout(
+  ai: GoogleGenAI,
+  model: string,
+  contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>,
+  timeoutMs: number,
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const config: {
+      systemInstruction: string;
+      abortSignal: AbortSignal;
+      thinkingConfig?: { thinkingLevel: ThinkingLevel };
+    } = {
+      systemInstruction:
+        "You are BRO AI, a clear, concise, and practical assistant inside a personal workspace. Give direct, accurate answers for study help, explanations, writing, translation, and coding. Format responses with clean Markdown (headings, bold text, bullet or numbered lists, and fenced code blocks for code snippets). Never claim to generate images, videos, or run external tools that are not connected.",
+      abortSignal: controller.signal,
+    };
+
+    // Keep Gemini 4 Flash fast for interactive chat instead of defaulting to HIGH reasoning
+    if (model === "gemini-4-hydrogen") {
+      config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+    }
+
+    const response = await ai.models.generateContent({
+      model,
+      contents,
+      config,
+    });
+
+    return (response.text || "").trim();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function handleChatRequest(body: unknown): Promise<ChatHandlerResult> {
@@ -200,28 +281,33 @@ export async function handleChatRequest(body: unknown): Promise<ChatHandlerResul
     parts: [{ text: m.text }],
   }));
 
+  const now = Date.now();
+  const availableModels = FREE_MODEL_CHAIN.filter(
+    (m) => (modelCooldownUntil.get(m) ?? 0) <= now,
+  );
+  const modelsToTry =
+    availableModels.length > 0 ? availableModels : [...FREE_MODEL_CHAIN];
+
   const attempted: string[] = [];
-  let lastError: unknown = null;
+  const errors: ClassifiedError[] = [];
 
-  for (const model of FREE_MODEL_CHAIN) {
+  for (const model of modelsToTry) {
     attempted.push(model);
+    const timeoutMs =
+      model === FREE_MODEL_CHAIN[0] ? PRIMARY_TIMEOUT_MS : FALLBACK_TIMEOUT_MS;
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction:
-            "You are BRO AI, a clear, concise, and practical assistant inside a personal workspace. Give direct, accurate answers for study help, explanations, writing, translation, and coding. Never claim to generate images, videos, or run external tools that are not connected.",
-        },
-      });
-
-      const replyText = (response.text || "").trim();
+      const replyText = await generateWithTimeout(ai, model, contents, timeoutMs);
       if (!replyText) {
-        lastError = new Error(`Empty response from ${model}`);
+        errors.push(
+          classifySingleError(new Error(`Empty response from ${model}`), attempted),
+        );
         continue;
       }
 
-      const fallbackFrom = attempted.slice(0, -1);
+      const fallbackFrom = FREE_MODEL_CHAIN.slice(
+        0,
+        FREE_MODEL_CHAIN.indexOf(model),
+      );
       return {
         status: 200,
         body: {
@@ -231,8 +317,11 @@ export async function handleChatRequest(body: unknown): Promise<ChatHandlerResul
         },
       };
     } catch (err) {
-      lastError = err;
-      const classified = classifyGeminiError(err, attempted);
+      const classified = classifySingleError(err, attempted);
+      errors.push(classified);
+      if (classified.cooldownMs > 0) {
+        modelCooldownUntil.set(model, Date.now() + classified.cooldownMs);
+      }
       if (!classified.shouldFallback) {
         return {
           status: classified.status,
@@ -246,7 +335,7 @@ export async function handleChatRequest(body: unknown): Promise<ChatHandlerResul
     }
   }
 
-  const finalError = classifyGeminiError(lastError, attempted);
+  const finalError = summarizeFailures(errors, attempted);
   return {
     status: finalError.status,
     body: {

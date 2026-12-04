@@ -14,6 +14,7 @@ import {
   type ChatMessage,
   type PageId,
 } from "../lib/storage";
+import { ChatMessageBody } from "./ChatMessageBody";
 
 interface ChatViewProps {
   onNavigate: (page: PageId) => void;
@@ -29,8 +30,8 @@ interface HealthState {
 }
 
 const DEFAULT_FALLBACK_CHAIN = [
-  "gemini-4-hydrogen",
   "gemini-3.1-flash-lite",
+  "gemini-4-hydrogen",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
 ];
@@ -393,11 +394,11 @@ export function ChatView({ onNavigate }: ChatViewProps) {
                   className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
                 >
                   <div
-                    className={`max-w-[88%] sm:max-w-[80%] rounded-xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                    className={`max-w-[88%] sm:max-w-[80%] rounded-xl px-4 py-3 text-sm leading-relaxed break-words ${
                       isUser
-                        ? "bg-[var(--gold-soft)] text-[var(--text-primary)] border border-[var(--border-strong)]"
+                        ? "whitespace-pre-wrap bg-[var(--gold-soft)] text-[var(--text-primary)] border border-[var(--border-strong)]"
                         : msg.error
-                          ? "bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger)]"
+                          ? "whitespace-pre-wrap bg-[var(--danger-soft)] text-[var(--danger)] border border-[var(--danger)]"
                           : "bg-[var(--bg-canvas)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
                     }`}
                   >
@@ -410,7 +411,11 @@ export function ChatView({ onNavigate }: ChatViewProps) {
                             ? `BRO AI · ${msg.model} (fallback)`
                             : "BRO AI"}
                     </div>
-                    <div>{msg.text}</div>
+                    {isUser || msg.error ? (
+                      <div>{msg.text}</div>
+                    ) : (
+                      <ChatMessageBody text={msg.text} />
+                    )}
 
                     {!isUser && !msg.error && (
                       <div className="flex items-center gap-4 mt-3 pt-2 border-t border-[var(--border-subtle)] text-xs">
