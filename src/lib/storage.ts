@@ -5,6 +5,8 @@ export interface ChatMessage {
   id: string;
   role: "user" | "model";
   text: string;
+  model?: string;
+  fallbackFrom?: string[];
   error?: boolean;
   code?: string;
 }

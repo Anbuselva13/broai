@@ -1,4 +1,9 @@
-import { getHealthStatus } from "../server/geminiChat";
+const FREE_MODEL_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+] as const;
 
 interface VercelReq {
   method?: string;
@@ -17,6 +22,14 @@ export default function handler(req: VercelReq, res: VercelRes) {
     return;
   }
 
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const chatConfigured = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY");
+
   res.setHeader("Cache-Control", "no-store");
-  res.status(200).json(getHealthStatus());
+  res.status(200).json({
+    ok: true,
+    chatConfigured,
+    model: FREE_MODEL_CHAIN[0],
+    fallbackModels: [...FREE_MODEL_CHAIN],
+  });
 }

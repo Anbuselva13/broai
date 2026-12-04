@@ -24,7 +24,16 @@ interface HealthState {
   reachable: boolean;
   chatConfigured: boolean;
   model: string;
+  fallbackModels: string[];
+  diagnostic?: string;
 }
+
+const DEFAULT_FALLBACK_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.1-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+];
 
 const STARTER_PROMPTS = [
   "Explain how HTTP caching works in simple terms",
@@ -40,12 +49,22 @@ function makeId(): string {
 export function ChatView({ onNavigate }: ChatViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     const raw = loadLocal<
-      Array<{ id?: string; role: string; text: string; error?: boolean; bad?: boolean }>
+      Array<{
+        id?: string;
+        role: string;
+        text: string;
+        model?: string;
+        fallbackFrom?: string[];
+        error?: boolean;
+        bad?: boolean;
+      }>
     >("chat", []);
     return raw.map((m, idx) => ({
       id: m.id || `legacy-${idx}`,
       role: m.role === "user" ? "user" : "model",
       text: m.text,
+      model: m.model,
+      fallbackFrom: m.fallbackFrom,
       error: Boolean(m.error || m.bad),
     }));
   });
@@ -57,7 +76,8 @@ export function ChatView({ onNavigate }: ChatViewProps) {
     checked: false,
     reachable: true,
     chatConfigured: true,
-    model: "gemini-4-hydrogen",
+    model: DEFAULT_FALLBACK_CHAIN[0],
+    fallbackModels: DEFAULT_FALLBACK_CHAIN,
   });
 
   const logEndRef = useRef<HTMLDivElement | null>(null);
@@ -72,26 +92,73 @@ export function ChatView({ onNavigate }: ChatViewProps) {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/health")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("unreachable"))))
-      .then((data: { chatConfigured?: boolean; model?: string }) => {
+
+    async function checkHealth(attempt = 0) {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok || !contentType.includes("application/json")) {
+          if (attempt === 0) {
+            window.setTimeout(() => {
+              if (!cancelled) void checkHealth(1);
+            }, 900);
+            return;
+          }
+          if (!cancelled) {
+            setHealth({
+              checked: true,
+              reachable: false,
+              chatConfigured: false,
+              model: DEFAULT_FALLBACK_CHAIN[0],
+              fallbackModels: DEFAULT_FALLBACK_CHAIN,
+              diagnostic:
+                res.status === 404 || !contentType.includes("application/json")
+                  ? "API endpoint /api/health was not found on this host. Make sure the latest api/ files are deployed on Vercel or run locally with npm run dev."
+                  : `API health check returned HTTP ${res.status}. Check your server logs or Vercel Function logs.`,
+            });
+          }
+          return;
+        }
+
+        const data = (await res.json()) as {
+          chatConfigured?: boolean;
+          model?: string;
+          fallbackModels?: string[];
+        };
         if (cancelled) return;
+        const primary = data.model || DEFAULT_FALLBACK_CHAIN[0];
         setHealth({
           checked: true,
           reachable: true,
           chatConfigured: Boolean(data.chatConfigured),
-          model: data.model || "gemini-4-hydrogen",
+          model: primary,
+          fallbackModels:
+            Array.isArray(data.fallbackModels) && data.fallbackModels.length > 0
+              ? data.fallbackModels
+              : DEFAULT_FALLBACK_CHAIN,
         });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setHealth({
-          checked: true,
-          reachable: false,
-          chatConfigured: false,
-          model: "gemini-4-hydrogen",
-        });
-      });
+      } catch {
+        if (attempt === 0) {
+          window.setTimeout(() => {
+            if (!cancelled) void checkHealth(1);
+          }, 900);
+          return;
+        }
+        if (!cancelled) {
+          setHealth({
+            checked: true,
+            reachable: false,
+            chatConfigured: false,
+            model: DEFAULT_FALLBACK_CHAIN[0],
+            fallbackModels: DEFAULT_FALLBACK_CHAIN,
+            diagnostic:
+              "Cannot reach the BRO AI API server. Check your internet connection or ensure the backend server is running.",
+          });
+        }
+      }
+    }
+
+    void checkHealth(0);
     return () => {
       cancelled = true;
     };
@@ -117,6 +184,8 @@ export function ChatView({ onNavigate }: ChatViewProps) {
       });
       const data = (await response.json().catch(() => ({}))) as {
         text?: string;
+        model?: string;
+        fallbackFrom?: string[];
         error?: string;
         code?: string;
       };
@@ -132,7 +201,13 @@ export function ChatView({ onNavigate }: ChatViewProps) {
       } else {
         setMessages((prev) => [
           ...prev,
-          { id: makeId(), role: "model", text: data.text! },
+          {
+            id: makeId(),
+            role: "model",
+            text: data.text!,
+            model: data.model,
+            fallbackFrom: data.fallbackFrom,
+          },
         ]);
       }
     } catch {
@@ -204,8 +279,8 @@ export function ChatView({ onNavigate }: ChatViewProps) {
             BRO AI Assistant
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Requires internet · Server-side Gemini Free Tier ({health.model}) ·
-            Text chat only
+            Requires internet · Free Tier chain:{" "}
+            {health.fallbackModels.join(" → ")} · Text chat only
           </p>
         </div>
 
@@ -233,8 +308,9 @@ export function ChatView({ onNavigate }: ChatViewProps) {
           <div className="flex items-start gap-2.5 pt-2 border-t border-[var(--border-subtle)] text-[var(--danger)]">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
-              Backend server unreachable. Start the server locally to use Gemini
-              chat. Meanwhile,{" "}
+              {health.diagnostic ||
+                "Backend API unreachable right now."}{" "}
+              Meanwhile,{" "}
               <button
                 type="button"
                 onClick={() => onNavigate("learn")}
@@ -326,7 +402,13 @@ export function ChatView({ onNavigate }: ChatViewProps) {
                     }`}
                   >
                     <div className="text-[11px] font-medium mb-1 opacity-75">
-                      {isUser ? "You" : msg.error ? "Notice" : "BRO AI"}
+                      {isUser
+                        ? "You"
+                        : msg.error
+                          ? "Notice"
+                          : msg.fallbackFrom && msg.fallbackFrom.length > 0 && msg.model
+                            ? `BRO AI · ${msg.model} (fallback)`
+                            : "BRO AI"}
                     </div>
                     <div>{msg.text}</div>
 

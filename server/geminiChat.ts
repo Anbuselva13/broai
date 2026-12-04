@@ -1,10 +1,11 @@
 import { GoogleGenAI } from "@google/genai";
 
-const DEFAULT_FREE_TIER_MODEL = "gemini-4-hydrogen";
-const ALLOWED_FREE_MODELS = new Set([
+export const FREE_MODEL_CHAIN = [
   "gemini-4-hydrogen",
   "gemini-3.1-flash-lite",
-]);
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+] as const;
 
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_LENGTH = 4000;
@@ -19,11 +20,8 @@ export interface ChatHandlerResult {
   body: Record<string, unknown>;
 }
 
-export function getActiveModel(): string {
-  const configured = (process.env.GEMINI_MODEL || "").trim();
-  return ALLOWED_FREE_MODELS.has(configured)
-    ? configured
-    : DEFAULT_FREE_TIER_MODEL;
+export function getFreeModelChain(): string[] {
+  return [...FREE_MODEL_CHAIN];
 }
 
 export function getHealthStatus() {
@@ -32,7 +30,8 @@ export function getHealthStatus() {
   return {
     ok: true,
     chatConfigured: configured,
-    model: getActiveModel(),
+    model: FREE_MODEL_CHAIN[0],
+    fallbackModels: [...FREE_MODEL_CHAIN],
   };
 }
 
@@ -108,10 +107,17 @@ function parseMessages(body: unknown): { messages?: IncomingMessage[]; error?: s
   return { messages: sanitized };
 }
 
+interface ClassifiedError {
+  status: number;
+  code: string;
+  shouldFallback: boolean;
+  message: string;
+}
+
 function classifyGeminiError(
   err: unknown,
-  activeModel: string,
-): { status: number; message: string; code: string } {
+  attemptedModels: string[],
+): ClassifiedError {
   const statusFromErr =
     typeof (err as { status?: unknown })?.status === "number"
       ? (err as { status: number }).status
@@ -119,20 +125,7 @@ function classifyGeminiError(
   const rawMessage =
     err instanceof Error ? err.message : typeof err === "string" ? err : "";
   const upper = rawMessage.toUpperCase();
-
-  if (
-    statusFromErr === 429 ||
-    upper.includes("RESOURCE_EXHAUSTED") ||
-    upper.includes("QUOTA") ||
-    upper.includes("RATE LIMIT")
-  ) {
-    return {
-      status: 429,
-      code: "QUOTA_UNAVAILABLE",
-      message:
-        "Gemini Free Tier quota is currently unavailable or reached its limit. BRO AI will not switch to paid usage automatically. Please wait a moment and try again—your offline tools (Learning, XOX, and Code Lab) remain fully usable.",
-    };
-  }
+  const triedList = attemptedModels.join(" → ");
 
   if (
     statusFromErr === 401 ||
@@ -144,8 +137,23 @@ function classifyGeminiError(
     return {
       status: 403,
       code: "INVALID_KEY",
+      shouldFallback: false,
       message:
         "The server's GEMINI_API_KEY was rejected by Google's Gemini API. Verify the key configured in your server environment (or Vercel Environment Variables) and redeploy/restart. Offline tools continue to work normally.",
+    };
+  }
+
+  if (
+    statusFromErr === 429 ||
+    upper.includes("RESOURCE_EXHAUSTED") ||
+    upper.includes("QUOTA") ||
+    upper.includes("RATE LIMIT")
+  ) {
+    return {
+      status: 429,
+      code: "QUOTA_UNAVAILABLE",
+      shouldFallback: true,
+      message: `Gemini Free Tier quota is currently unavailable across all fallback models tried (${triedList}). BRO AI will not switch to paid usage automatically. Please wait a moment and try again—your offline tools (Learning, XOX, and Code Lab) remain fully usable.`,
     };
   }
 
@@ -153,15 +161,16 @@ function classifyGeminiError(
     return {
       status: 404,
       code: "MODEL_UNAVAILABLE",
-      message: `The configured free-tier model (${activeModel}) was not found for this key. Check GEMINI_MODEL in your server environment.`,
+      shouldFallback: true,
+      message: `None of the free-tier models in the fallback chain (${triedList}) were available for this API key. Offline tools continue to work.`,
     };
   }
 
   return {
     status: 502,
     code: "UPSTREAM_ERROR",
-    message:
-      "Could not reach the Gemini API right now. Check your internet connection or try again shortly. Offline tools (Learning, XOX, and Code Lab) still work.",
+    shouldFallback: true,
+    message: `Could not get a response from any free-tier Gemini model (${triedList}). Check your internet connection or try again shortly. Offline tools (Learning, XOX, and Code Lab) still work.`,
   };
 }
 
@@ -186,49 +195,64 @@ export async function handleChatRequest(body: unknown): Promise<ChatHandlerResul
     };
   }
 
-  const activeModel = getActiveModel();
+  const contents = parsed.messages.map((m) => ({
+    role: m.role,
+    parts: [{ text: m.text }],
+  }));
 
-  try {
-    const contents = parsed.messages.map((m) => ({
-      role: m.role,
-      parts: [{ text: m.text }],
-    }));
+  const attempted: string[] = [];
+  let lastError: unknown = null;
 
-    const response = await ai.models.generateContent({
-      model: activeModel,
-      contents,
-      config: {
-        systemInstruction:
-          "You are BRO AI, a clear, concise, and practical assistant inside a personal workspace. Give direct, accurate answers for study help, explanations, writing, translation, and coding. Never claim to generate images, videos, or run external tools that are not connected.",
-      },
-    });
+  for (const model of FREE_MODEL_CHAIN) {
+    attempted.push(model);
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction:
+            "You are BRO AI, a clear, concise, and practical assistant inside a personal workspace. Give direct, accurate answers for study help, explanations, writing, translation, and coding. Never claim to generate images, videos, or run external tools that are not connected.",
+        },
+      });
 
-    const replyText = (response.text || "").trim();
-    if (!replyText) {
+      const replyText = (response.text || "").trim();
+      if (!replyText) {
+        lastError = new Error(`Empty response from ${model}`);
+        continue;
+      }
+
+      const fallbackFrom = attempted.slice(0, -1);
       return {
-        status: 502,
+        status: 200,
         body: {
-          code: "EMPTY_RESPONSE",
-          error: "Gemini returned an empty response. Try rephrasing your message.",
+          text: replyText,
+          model,
+          ...(fallbackFrom.length > 0 ? { fallbackFrom } : {}),
         },
       };
+    } catch (err) {
+      lastError = err;
+      const classified = classifyGeminiError(err, attempted);
+      if (!classified.shouldFallback) {
+        return {
+          status: classified.status,
+          body: {
+            error: classified.message,
+            code: classified.code,
+            attemptedModels: attempted,
+          },
+        };
+      }
     }
-
-    return {
-      status: 200,
-      body: {
-        text: replyText,
-        model: activeModel,
-      },
-    };
-  } catch (err) {
-    const classified = classifyGeminiError(err, activeModel);
-    return {
-      status: classified.status,
-      body: {
-        error: classified.message,
-        code: classified.code,
-      },
-    };
   }
+
+  const finalError = classifyGeminiError(lastError, attempted);
+  return {
+    status: finalError.status,
+    body: {
+      error: finalError.message,
+      code: finalError.code,
+      attemptedModels: attempted,
+    },
+  };
 }
