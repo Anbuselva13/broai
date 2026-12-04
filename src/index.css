@@ -1,0 +1,104 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+:root {
+  --bg-canvas: #f8f4ea;
+  --bg-surface: #fffdf7;
+  --bg-elevated: #f2ecdc;
+  --border-subtle: #dfd6be;
+  --border-strong: #c8ba93;
+  --text-primary: #1c1910;
+  --text-muted: #5f5845;
+  --gold: #8c6b0d;
+  --gold-dim: #b58f22;
+  --gold-soft: rgba(140, 107, 13, 0.1);
+  --gold-gradient: linear-gradient(135deg, #c9a227 0%, #8c6b0d 100%);
+  --on-gold: #fffdf7;
+  --danger: #b42318;
+  --danger-soft: rgba(180, 35, 24, 0.08);
+  --success: #166534;
+  --success-soft: rgba(22, 101, 52, 0.09);
+}
+
+.dark {
+  --bg-canvas: #0b0a08;
+  --bg-surface: #14120e;
+  --bg-elevated: #1c1913;
+  --border-subtle: #2b261c;
+  --border-strong: #463c27;
+  --text-primary: #f4edd9;
+  --text-muted: #a89f88;
+  --gold: #d4af37;
+  --gold-dim: #8a6d1c;
+  --gold-soft: rgba(212, 175, 55, 0.13);
+  --gold-gradient: linear-gradient(135deg, #f5e08a 0%, #d4af37 48%, #8f701d 100%);
+  --on-gold: #181305;
+  --danger: #f59082;
+  --danger-soft: rgba(245, 144, 130, 0.1);
+  --success: #7bd89c;
+  --success-soft: rgba(123, 216, 156, 0.1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: 0.005em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+}
+
+.btn-gold {
+  background: var(--gold-gradient);
+  color: var(--on-gold);
+  transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-gold:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-gold:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.btn-gold:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

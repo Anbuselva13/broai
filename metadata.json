@@ -1,0 +1,6 @@
+{
+  "name": "BRO AI",
+  "description": "A black-and-gold personal workspace combining Gemini chat, offline learning tools, Open-Meteo weather, offline XOX Tic-Tac-Toe, and a sandboxed HTML/CSS/JS code lab.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BRO AI</title>
+<style>
+:root{--bg:#0b0a08;--panel:#15130f;--line:#2e2a1f;--text:#f3ecd8;--mute:#a79f87;--gold:#d4af37;--gold2:#8a6d1c;--goldgrad:linear-gradient(135deg,#f5e08a,#d4af37 45%,#8a6d1c);--on:#1a1405;--bad:#ff8a7a}
+[data-theme=light]{--bg:#f7f3e8;--panel:#fffdf6;--line:#ded5b8;--text:#1d1a10;--mute:#6b6450;--gold:#8a6a0c;--gold2:#b8941f;--goldgrad:linear-gradient(135deg,#c9a227,#8a6a0c);--on:#fffdf6;--bad:#b3261e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;transition:background .25s,color .25s}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;margin:0 0 .5rem;letter-spacing:.01em}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+nav{width:220px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:1rem .75rem;gap:.25rem}
+.brand{display:flex;align-items:center;gap:.6rem;padding:.25rem .5rem 1rem;font-family:Georgia,serif;font-size:1.3rem}
+.brand svg{width:34px;height:34px}
+nav button.nv{display:flex;align-items:center;gap:.7rem;background:none;border:0;border-radius:8px;padding:.6rem .7rem;color:var(--mute);cursor:pointer;text-align:left;transition:background .2s,color .2s}
+nav button.nv:hover{background:rgba(212,175,55,.08);color:var(--text)}
+nav button.nv[aria-current=page]{background:rgba(212,175,55,.14);color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+nav .sp{flex:1}
+main{flex:1;overflow:auto;padding:1.75rem clamp(1rem,4vw,3rem) 3rem}
+section.pg{display:none;max-width:980px;margin:0 auto}
+section.pg.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.tile{cursor:pointer;text-align:left;transition:border-color .2s,transform .2s}
+.tile:hover{border-color:var(--gold);transform:translateY(-2px)}
+.tag{display:inline-block;font-size:.75rem;border:1px solid var(--gold2);color:var(--gold);border-radius:99px;padding:.05rem .55rem;margin-top:.4rem}
+.btn{background:var(--goldgrad);color:var(--on);border:0;border-radius:8px;padding:.5rem 1rem;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:none;color:var(--text);border:1px solid var(--line)}
+.btn.ghost:hover{border-color:var(--gold)}
+input,textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.5rem .7rem;width:100%}
+textarea{resize:vertical}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+.mute{color:var(--mute);font-size:.9rem}
+.err{color:var(--bad)}
+.note{border-left:3px solid var(--gold2);padding:.4rem .8rem;color:var(--mute);font-size:.88rem;margin:.75rem 0}
+#log{display:flex;flex-direction:column;gap:.7rem;min-height:220px;max-height:55vh;overflow:auto;padding:.25rem}
+.msg{padding:.6rem .9rem;border-radius:10px;white-space:pre-wrap;max-width:88%;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:rgba(212,175,55,.16)}
+.msg.bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.msg.bad{color:var(--bad)}
+.msg small{display:block;margin-top:.4rem}
+.msg small button{background:none;border:0;color:var(--gold);cursor:pointer;padding:0 .6rem 0 0}
+#board{display:grid;grid-template-columns:repeat(3,92px);gap:8px;margin:1rem 0}
+#board button{height:92px;font:600 2.4rem Georgia,serif;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--gold);cursor:pointer;transition:border-color .2s}
+#board button:hover:not(:disabled){border-color:var(--gold)}
+#board button.w{background:rgba(212,175,55,.2)}
+.ed{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.ed textarea{height:160px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace}
+#frameWrap{margin-top:.8rem;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;margin-inline:auto;transition:width .25s}
+#frame{width:100%;height:320px;border:0;display:block}
+.fc{cursor:pointer;min-height:90px;display:flex;align-items:center;justify-content:center;text-align:center}
+#timer{font:600 3rem Georgia,serif;color:var(--gold)}
+.wx{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:.6rem;margin-top:.8rem}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px}
+@keyframes s{to{transform:rotate(360deg)}}
+@media(max-width:720px){
+ body{flex-direction:column-reverse}
+ nav{width:100%;flex-direction:row;border-right:0;border-top:1px solid var(--line);padding:.3rem;justify-content:space-around}
+ .brand,nav .sp,nav .lbl2{display:none}
+ nav button.nv{flex-direction:column;gap:.1rem;font-size:.68rem;padding:.4rem .3rem}
+ nav button.nv[aria-current=page]{box-shadow:inset 0 3px 0 var(--gold)}
+ #board{grid-template-columns:repeat(3,1fr)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<nav aria-label="Main">
+ <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5e08a"/><stop offset=".5" stop-color="#d4af37"/><stop offset="1" stop-color="#8a6d1c"/></linearGradient></defs><path d="M5 30 L8 12 L15 21 L20 8 L25 21 L32 12 L35 30 Z" fill="url(#g)"/><rect x="5" y="31" width="30" height="4" rx="1.5" fill="url(#g)"/></svg>BRO AI</div>
+ <button class="nv" data-go="home"><span aria-hidden="true">⌂</span><span>Home</span></button>
+ <button class="nv" data-go="chat"><span aria-hidden="true">✦</span><span>Assistant</span></button>
+ <button class="nv" data-go="learn"><span aria-hidden="true">✎</span><span>Learning</span></button>
+ <button class="nv" data-go="weather"><span aria-hidden="true">☂</span><span>Weather</span></button>
+ <button class="nv" data-go="games"><span aria-hidden="true">✕</span><span>Games</span></button>
+ <button class="nv" data-go="code"><span aria-hidden="true">&lt;/&gt;</span><span>Code Lab</span></button>
+ <div class="sp"></div>
+ <button class="nv lbl2" id="theme" aria-label="Toggle light and dark theme"><span aria-hidden="true">◐</span><span>Theme</span></button>
+</nav>
+
+<main>
+<section class="pg" id="p-home">
+ <h1>Welcome to BRO AI</h1>
+ <p class="mute">One workspace for asking, studying, weather, games and code.</p>
+ <div class="grid" style="margin-top:1rem">
+  <button class="card tile" data-go="chat"><h3>BRO AI Assistant</h3><div class="mute">Chat with Gemini through your own server.</div><span class="tag">Internet + API key</span></button>
+  <button class="card tile" data-go="learn"><h3>BRO LEARNING</h3><div class="mute">Flashcards and a focus timer.</div><span class="tag">Works offline</span></button>
+  <button class="card tile" data-go="weather"><h3>BRO WEATHER</h3><div class="mute">Search a city for current conditions and a 5-day forecast.</div><span class="tag">Internet (no key)</span></button>
+  <button class="card tile" data-go="games"><h3>XOX</h3><div class="mute">Tic-Tac-Toe against the computer or a friend.</div><span class="tag">Works offline</span></button>
+  <button class="card tile" data-go="code"><h3>BRO CODE LAB</h3><div class="mute">Write HTML, CSS and JS, preview and download.</div><span class="tag">Works offline</span></button>
+ </div>
+ <div class="card" style="margin-top:1rem">
+  <h3>Your data</h3>
+  <p class="mute">Chats, flashcards, code and the last weather result are stored only in this browser. Nothing is stored on a BRO AI server.</p>
+  <button class="btn ghost" id="wipe">Clear all local data</button>
+ </div>
+</section>
+
+<section class="pg" id="p-chat">
+ <h1>BRO AI Assistant</h1>
+ <p class="note">Messages are sent to your local server, which forwards them to Google's Gemini API. Free-tier limits and model availability can change. Don't send passwords, private documents or health details.</p>
+ <div class="card"><div id="log" aria-live="polite"></div>
+  <div class="row" style="margin-top:.8rem"><textarea id="q" rows="2" aria-label="Message" placeholder="Ask for an explanation, summary, translation, code or homework help"></textarea></div>
+  <div class="row" style="margin-top:.6rem"><button class="btn" id="send">Send</button><button class="btn ghost" id="newchat">New chat</button><span id="chatst" class="mute"></span></div>
+ </div>
+</section>
+
+<section class="pg" id="p-learn">
+ <h1>BRO LEARNING</h1>
+ <div class="grid">
+  <div class="card"><h3>Flashcards</h3>
+   <div class="row"><input id="fcf" aria-label="Front" placeholder="Question"><input id="fcb" aria-label="Back" placeholder="Answer"><button class="btn" id="fcadd">Add</button></div>
+   <div id="fclist" class="grid" style="margin-top:.8rem"></div>
+  </div>
+  <div class="card" style="text-align:center"><h3>Focus timer</h3>
+   <div id="timer">25:00</div>
+   <div class="row" style="justify-content:center"><select id="tmin" aria-label="Minutes" style="width:auto"><option>15</option><option selected>25</option><option>45</option></select><button class="btn" id="tgo">Start</button><button class="btn ghost" id="trs">Reset</button></div>
+  </div>
+ </div>
+ <p class="note">Notes, quizzes, maths practice and the other study tools from your learning app are not included yet because that file did not arrive.</p>
+</section>
+
+<section class="pg" id="p-weather">
+ <h1>BRO WEATHER</h1>
+ <div class="card">
+  <form class="row" id="wf"><input id="city" aria-label="City" placeholder="Search a city, e.g. Chennai" required style="flex:1;min-width:180px"><button class="btn" id="wgo">Search</button></form>
+  <div id="wout" style="margin-top:.8rem"><span class="mute">Search for a city to begin.</span></div>
+ </div>
+</section>
+
+<section class="pg" id="p-games">
+ <h1>XOX</h1>
+ <div class="row"><select id="mode" aria-label="Mode" style="width:auto"><option value="cpu">You vs computer</option><option value="two">Two players</option></select><button class="btn ghost" id="xreset">New game</button></div>
+ <p id="xst" class="mute" aria-live="polite" style="margin:.8rem 0 0"></p>
+ <div id="board" role="grid" aria-label="Tic-Tac-Toe board"></div>
+</section>
+
+<section class="pg" id="p-code">
+ <h1>BRO CODE LAB</h1>
+ <div class="ed">
+  <label>HTML<textarea id="ch" spellcheck="false"></textarea></label>
+  <label>CSS<textarea id="cc" spellcheck="false"></textarea></label>
+  <label>JavaScript<textarea id="cj" spellcheck="false"></textarea></label>
+ </div>
+ <div class="row" style="margin-top:.7rem"><button class="btn" id="run">Run</button><button class="btn ghost" id="creset">Reset</button><button class="btn ghost" id="dl">Download HTML</button><button class="btn ghost" id="mob">Mobile preview</button></div>
+ <p class="note">Code runs in a sandboxed frame with no access to BRO AI's data. Starter code from any source may need fixes and review.</p>
+ <div id="cerr" class="err" role="alert"></div>
+ <div id="frameWrap"><iframe id="frame" title="Preview" sandbox="allow-scripts"></iframe></div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const K='bro.',load=(k,d)=>{try{return JSON.parse(localStorage.getItem(K+k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(K+k,JSON.stringify(v))}catch{}};
+
+/* theme + nav */
+document.documentElement.dataset.theme=load('theme','dark');
+$('#theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;save('theme',t)};
+function go(p){$$('.pg').forEach(e=>e.classList.toggle('on',e.id==='p-'+p));$$('nav .nv[data-go]').forEach(b=>{if(b.dataset.go!==p)b.removeAttribute('aria-current');else b.setAttribute('aria-current','page')});location.hash=p;$('main').scrollTop=0}
+$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('#wipe').onclick=()=>{if(confirm('Delete all chats, flashcards, code and weather data stored in this browser?')){Object.keys(localStorage).filter(k=>k.startsWith(K)).forEach(k=>localStorage.removeItem(k));location.reload()}};
+
+/* chat */
+let chat=load('chat',[]);
+function drawChat(){const l=$('#log');l.innerHTML='';if(!chat.length){l.innerHTML='<div class="mute">No messages yet. Ask something below.</div>'}
+ chat.forEach((m,i)=>{const d=document.createElement('div');d.className='msg '+(m.role==='user'?'user':'bot')+(m.bad?' bad':'');d.textContent=m.text;
+  if(m.role==='bot'&&!m.bad){const s=document.createElement('small'),c=document.createElement('button');c.textContent='Copy';c.onclick=()=>navigator.clipboard.writeText(m.text).then(()=>{c.textContent='Copied';setTimeout(()=>c.textContent='Copy',1200)});s.append(c);
+   if(i===chat.length-1){const r=document.createElement('button');r.textContent='Regenerate';r.onclick=()=>{chat.pop();ask()};s.append(r)}d.append(s)}
+  l.append(d)});l.scrollTop=l.scrollHeight}
+async function ask(){const st=$('#chatst'),b=$('#send');b.disabled=true;st.innerHTML='<span class="spin"></span> Thinking…';
+ try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chat.filter(m=>!m.bad).slice(-20).map(m=>({role:m.role==='user'?'user':'model',text:m.text}))})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Server returned '+r.status);chat.push({role:'bot',text:j.text});st.textContent=''}
+ catch(e){const off=e instanceof TypeError||location.protocol==='file:';chat.push({role:'bot',bad:true,text:off?'Cannot reach the BRO AI server. Start it with "npm start" and open http://localhost:3000 (opening this file directly will not work for chat).':e.message});st.textContent=''}
+ b.disabled=false;save('chat',chat);drawChat()}
+$('#send').onclick=()=>{const v=$('#q').value.trim();if(!v)return;if(v.length>4000){$('#chatst').textContent='Message too long (4000 characters max).';return}chat=chat.filter(m=>!m.bad);chat.push({role:'user',text:v});$('#q').value='';drawChat();ask()};
+$('#q').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#send').click()}};
+$('#newchat').onclick=()=>{chat=[];save('chat',chat);drawChat()};
+drawChat();
+
+/* flashcards + timer */
+let cards=load('cards',[]);
+function drawCards(){const l=$('#fclist');l.innerHTML=cards.length?'':'<span class="mute">No cards yet.</span>';
+ cards.forEach((c,i)=>{const d=document.createElement('div'),b=document.createElement('button');d.className='card fc';let flip=false;d.tabIndex=0;d.setAttribute('role','button');d.textContent=c.f;
+  const t=()=>{flip=!flip;d.textContent=flip?c.b:c.f;d.append(b)};d.onclick=e=>{if(e.target!==b)t()};d.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();t()}};
+  b.className='btn ghost';b.textContent='×';b.setAttribute('aria-label','Delete card');b.style.cssText='position:absolute;margin:-70px 0 0 0;padding:0 .5rem';b.onclick=e=>{e.stopPropagation();cards.splice(i,1);save('cards',cards);drawCards()};d.style.position='relative';d.append(b);l.append(d)})}
+$('#fcadd').onclick=()=>{const f=$('#fcf').value.trim(),b=$('#fcb').value.trim();if(!f||!b)return;cards.push({f,b});save('cards',cards);$('#fcf').value=$('#fcb').value='';drawCards()};
+drawCards();
+let tt=null,left=1500;const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+$('#tmin').onchange=()=>{if(!tt){left=$('#tmin').value*60;$('#timer').textContent=fmt(left)}};
+$('#tgo').onclick=()=>{if(tt){clearInterval(tt);tt=null;$('#tgo').textContent='Resume';return}$('#tgo').textContent='Pause';tt=setInterval(()=>{left--;$('#timer').textContent=fmt(left);if(left<=0){clearInterval(tt);tt=null;$('#tgo').textContent='Start';left=$('#tmin').value*60;alert('Focus session finished.')}},1000)};
+$('#trs').onclick=()=>{clearInterval(tt);tt=null;left=$('#tmin').value*60;$('#timer').textContent=fmt(left);$('#tgo').textContent='Start'};
+
+/* weather (Open-Meteo) */
+const WC={0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',71:'Light snow',73:'Snow',75:'Heavy snow',80:'Showers',81:'Showers',82:'Heavy showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
+function showWx(d,label){const c=d.current,o=$('#wout'),t=new Date(d.fetched).toLocaleString();
+ o.innerHTML=`<h3></h3><div class="mute"></div><div class="wx"></div>`;o.querySelector('h3').textContent=d.place;
+ o.querySelector('.mute').textContent=`${label} · Source: Open-Meteo · Updated ${t}`;
+ const box=o.querySelector('.wx'),add=(a,b)=>{const e=document.createElement('div');e.className='card';e.innerHTML='<div class="mute"></div><strong></strong>';e.children[0].textContent=a;e.children[1].textContent=b;box.append(e)};
+ add('Now',`${Math.round(c.temperature_2m)}°C, ${WC[c.weather_code]||'—'}`);add('Humidity',c.relative_humidity_2m+'%');add('Wind',c.wind_speed_10m+' km/h');
+ d.daily.time.slice(1,6).forEach((x,i)=>add(new Date(x).toLocaleDateString(undefined,{weekday:'short',day:'numeric'}),`${Math.round(d.daily.temperature_2m_min[i+1])}–${Math.round(d.daily.temperature_2m_max[i+1])}°C, ${WC[d.daily.weather_code[i+1]]||'—'}`));
+ o.insertAdjacentHTML('beforeend','<p class="mute">Air quality, alerts, maps and history are not included yet.</p>')}
+$('#wf').onsubmit=async e=>{e.preventDefault();const o=$('#wout'),q=$('#city').value.trim();o.innerHTML='<span class="spin"></span> Loading…';
+ try{const g=await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name='+encodeURIComponent(q))).json();if(!g.results)throw new Error('NF');const p=g.results[0];
+  const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto`);if(!r.ok)throw new Error('HTTP');const w=await r.json();
+  const d={place:[p.name,p.admin1,p.country].filter(Boolean).join(', '),current:w.current,daily:w.daily,fetched:Date.now()};save('wx',d);showWx(d,'Live')}
+ catch(x){if(x.message==='NF'){o.innerHTML='<span class="err">City not found. Check the spelling.</span>';return}
+  const c=load('wx',null);if(c){showWx(c,'Cached (live data unavailable)')}else o.innerHTML='<span class="err">Weather is unavailable. Check your internet connection.</span>'}};
+{const c=load('wx',null);if(c)showWx(c,'Cached')}
+
+/* XOX */
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let B,turn,over;
+const win=b=>{for(const l of L)if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]])return l;return null};
+function mm(b,p){const w=win(b);if(w)return{s:b[w[0]]==='O'?1:-1};if(b.every(Boolean))return{s:0};let best=null;
+ b.forEach((v,i)=>{if(v)return;b[i]=p;const r=mm(b,p==='O'?'X':'O');b[i]='';const s=r.s;if(!best||(p==='O'?s>best.s:s<best.s))best={s,i}});return best}
+function drawX(){const bd=$('#board');bd.innerHTML='';const w=win(B);
+ B.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v;b.disabled=!!v||over;b.setAttribute('aria-label',`Cell ${i+1}${v?', '+v:''}`);if(w&&w.includes(i))b.className='w';b.onclick=()=>play(i);bd.append(b)});
+ $('#xst').textContent=w?`${B[w[0]]} wins!`:B.every(Boolean)?'Draw.':`${turn}'s turn`;over=!!w||B.every(Boolean)}
+function play(i){if(B[i]||over)return;B[i]=turn;turn=turn==='X'?'O':'X';drawX();
+ if(!over&&$('#mode').value==='cpu'&&turn==='O'){const r=mm([...B],'O');setTimeout(()=>{B[r.i]='O';turn='X';drawX()},250)}}
+function newX(){B=Array(9).fill('');turn='X';over=false;drawX()}
+$('#xreset').onclick=newX;$('#mode').onchange=newX;newX();
+
+/* code lab */
+const DEF={h:'<h1>Hello, BRO</h1>\n<button id="b">Click me</button>',c:'body{font-family:sans-serif;text-align:center;padding:2rem}\nbutton{padding:.6rem 1.2rem}',j:'document.getElementById("b").onclick=()=>alert("It works!")'};
+const saved=load('code',DEF);$('#ch').value=saved.h;$('#cc').value=saved.c;$('#cj').value=saved.j;
+const doc=(h,c,j)=>`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${c}</style></head><body>${h}<script>window.onerror=function(m,s,l){parent.postMessage({bro:1,m:m+' (line '+l+')'},'*')};<\/script><script>${j}<\/script></body></html>`;
+const cur=()=>({h:$('#ch').value,c:$('#cc').value,j:$('#cj').value});
+function runCode(){const v=cur();save('code',v);$('#cerr').textContent='';$('#frame').srcdoc=doc(v.h,v.c,v.j)}
+window.addEventListener('message',e=>{if(e.source===$('#frame').contentWindow&&e.data&&e.data.bro)$('#cerr').textContent='Error: '+e.data.m});
+$('#run').onclick=runCode;$('#creset').onclick=()=>{$('#ch').value=DEF.h;$('#cc').value=DEF.c;$('#cj').value=DEF.j;runCode()};
+$('#dl').onclick=()=>{const v=cur(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([doc(v.h,v.c,v.j).replace(/<script>window\.onerror[^]*?<\/script>/,'')],{type:'text/html'}));a.download='bro-project.html';a.click();URL.revokeObjectURL(a.href)};
+$('#mob').onclick=()=>{const w=$('#frameWrap');w.style.width=w.style.width?'':'375px'};
+runCode();
+
+go(location.hash.slice(1)&&$('#p-'+location.hash.slice(1))?location.hash.slice(1):'home');
+</script>
+</body>
+</html>
